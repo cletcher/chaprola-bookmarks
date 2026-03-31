@@ -1,0 +1,74 @@
+[
+  {
+    "bid": "1",
+    "title": "Chaprola Platform Documentation",
+    "link": "https://chaprola.org/docs/",
+    "note": "Official documentation for the Chaprola agent-first data platform",
+    "labels": "documentation,chaprola,api",
+    "group": "Development",
+    "added": "2026-03-15"
+  },
+  {
+    "bid": "2",
+    "title": "Multi-pass Data Processing Guide",
+    "link": "https://example.com/multipass-guide",
+    "note": "Learn how to implement efficient multi-pass algorithms for data processing",
+    "labels": "algorithms,data-processing,tutorial",
+    "group": "Learning",
+    "added": "2026-03-20"
+  },
+  {
+    "bid": "3",
+    "title": "GitHub Repository",
+    "link": "https://github.com/example/bookmarks",
+    "note": "Open source bookmark manager with search capabilities",
+    "labels": "github,opensource,bookmarks",
+    "group": "Development",
+    "added": "2026-03-10"
+  },
+  {
+    "bid": "4",
+    "title": "Chaprola Language Spec",
+    "link": "https://chaprola.org/lang/",
+    "note": "Complete language specification for Chaprola programming",
+    "labels": "chaprola,programming,specification",
+    "group": "Reference",
+    "added": "2026-03-18"
+  },
+  {
+    "bid": "5",
+    "title": "Search Algorithm Patterns",
+    "link": "https://example.com/search-patterns",
+    "note": "Common patterns for implementing contains and exact search functionality",
+    "labels": "search,algorithms,patterns",
+    "group": "Learning",
+    "added": "2026-03-22"
+  },
+  {
+    "bid": "6",
+    "title": "REST API Best Practices",
+    "link": "https://example.com/rest-api",
+    "note": "Guidelines for building maintainable REST APIs",
+    "labels": "api,rest,best-practices",
+    "group": "Development",
+    "added": "2026-03-12"
+  },
+  {
+    "bid": "7",
+    "title": "Data Visualization Tools",
+    "link": "https://example.com/dataviz",
+    "note": "Comprehensive list of tools for creating data visualizations",
+    "labels": "visualization,tools,data",
+    "group": "Tools",
+    "added": "2026-03-25"
+  },
+  {
+    "bid": "8",
+    "title": "Chaprola Query Examples",
+    "link": "https://chaprola.org/examples/query",
+    "note": "SQL-free query examples using Chaprola's query API",
+    "labels": "chaprola,query,examples",
+    "group": "Reference",
+    "added": "2026-03-28"
+  }
+]

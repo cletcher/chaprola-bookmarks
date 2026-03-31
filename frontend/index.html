@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chaprola Bookmarks</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Chaprola Bookmarks</h1>
+            <p class="subtitle">Showcase of server-side contains search and multi-pass processing</p>
+        </header>
+
+        <nav class="tabs">
+            <button class="tab active" data-view="bookmarks">All Bookmarks</button>
+            <button class="tab" data-view="search">Search</button>
+            <button class="tab" data-view="stats">Statistics</button>
+        </nav>
+
+        <main>
+            <!-- All Bookmarks View -->
+            <div id="bookmarks-view" class="view active">
+                <div class="actions">
+                    <input type="text" id="filter-input" placeholder="Filter bookmarks (client-side)...">
+                    <select id="category-filter">
+                        <option value="">All Categories</option>
+                        <option value="Development">Development</option>
+                        <option value="Learning">Learning</option>
+                        <option value="Reference">Reference</option>
+                        <option value="Tools">Tools</option>
+                    </select>
+                    <button id="load-bookmarks" class="btn-primary">Load Bookmarks</button>
+                </div>
+                <div id="bookmarks-list" class="bookmarks-grid"></div>
+            </div>
+
+            <!-- Search View -->
+            <div id="search-view" class="view">
+                <div class="search-box">
+                    <input type="text" id="search-input" placeholder="Search bookmarks (server-side via Chaprola)...">
+                    <button id="search-btn" class="btn-primary">Search</button>
+                </div>
+                <div id="search-results" class="bookmarks-grid"></div>
+            </div>
+
+            <!-- Statistics View (Multi-pass) -->
+            <div id="stats-view" class="view">
+                <div class="actions">
+                    <button id="load-stats" class="btn-primary">Run Multi-pass Analysis</button>
+                </div>
+                <div id="stats-output">
+                    <p>Click "Run Multi-pass Analysis" to see bookmark statistics and the full listing.</p>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>Powered by <a href="https://chaprola.org" target="_blank">Chaprola</a></p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

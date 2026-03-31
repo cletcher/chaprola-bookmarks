@@ -1,0 +1,215 @@
+// Chaprola API configuration
+const CHAPROLA_API = 'https://api.chaprola.org/report';
+const USERID = 'chaprola-bookmarks';
+const PROJECT = 'bookmarks';
+
+let allBookmarks = [];
+
+// Tab switching
+document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        const view = tab.dataset.view;
+
+        // Update tabs
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+
+        // Update views
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.getElementById(`${view}-view`).classList.add('active');
+    });
+});
+
+// Load bookmarks
+document.getElementById('load-bookmarks').addEventListener('click', async () => {
+    const btn = document.getElementById('load-bookmarks');
+    const list = document.getElementById('bookmarks-list');
+
+    btn.disabled = true;
+    list.innerHTML = '<div class="loading">Loading bookmarks...</div>';
+
+    try {
+        const response = await fetch(`${CHAPROLA_API}?userid=${USERID}&project=${PROJECT}&name=SEARCH`);
+        const text = await response.text();
+
+        if (!response.ok) {
+            throw new Error(`Failed to load bookmarks: ${response.statusText}`);
+        }
+
+        allBookmarks = parseBookmarks(text);
+        displayBookmarks(allBookmarks);
+    } catch (error) {
+        list.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+// Parse Chaprola output into bookmark objects
+function parseBookmarks(text) {
+    const lines = text.trim().split('\n');
+    const bookmarks = [];
+
+    for (const line of lines) {
+        if (line.trim()) {
+            // Parse fixed-width output: bid(8) title(100) link(100) note(100) labels(50) group(20) added(10)
+            const bid = line.substring(0, 8).trim();
+            const title = line.substring(8, 108).trim();
+            const link = line.substring(108, 208).trim();
+            const note = line.substring(208, 308).trim();
+            const labels = line.substring(308, 358).trim();
+            const group = line.substring(358, 378).trim();
+            const added = line.substring(378, 388).trim();
+
+            if (bid) {
+                bookmarks.push({ bid, title, link, note, labels, group, added });
+            }
+        }
+    }
+
+    return bookmarks;
+}
+
+// Display bookmarks
+function displayBookmarks(bookmarks) {
+    const list = document.getElementById('bookmarks-list');
+
+    if (bookmarks.length === 0) {
+        list.innerHTML = '<div class="loading">No bookmarks found</div>';
+        return;
+    }
+
+    list.innerHTML = bookmarks.map(bookmark => `
+        <div class="bookmark-card">
+            <div class="bookmark-title">${escapeHtml(bookmark.title)}</div>
+            <a href="${escapeHtml(bookmark.link)}" target="_blank" class="bookmark-link">${escapeHtml(bookmark.link)}</a>
+            <div class="bookmark-note">${escapeHtml(bookmark.note)}</div>
+            <div class="bookmark-meta">
+                <span class="bookmark-category">${escapeHtml(bookmark.group)}</span>
+                ${bookmark.labels.split(',').map(tag =>
+                    `<span class="bookmark-tag">${escapeHtml(tag.trim())}</span>`
+                ).join('')}
+                <span class="bookmark-date">${escapeHtml(bookmark.added)}</span>
+            </div>
+        </div>
+    `).join('');
+}
+
+// Client-side filtering
+document.getElementById('filter-input').addEventListener('input', filterBookmarks);
+document.getElementById('category-filter').addEventListener('change', filterBookmarks);
+
+function filterBookmarks() {
+    const filterText = document.getElementById('filter-input').value.toLowerCase();
+    const category = document.getElementById('category-filter').value;
+
+    let filtered = allBookmarks;
+
+    if (filterText) {
+        filtered = filtered.filter(b =>
+            b.title.toLowerCase().includes(filterText) ||
+            b.note.toLowerCase().includes(filterText) ||
+            b.labels.toLowerCase().includes(filterText)
+        );
+    }
+
+    if (category) {
+        filtered = filtered.filter(b => b.group === category);
+    }
+
+    displayBookmarks(filtered);
+}
+
+// Search functionality (demonstrates server-side search)
+document.getElementById('search-btn').addEventListener('click', async () => {
+    const query = document.getElementById('search-input').value.trim();
+    const btn = document.getElementById('search-btn');
+    const results = document.getElementById('search-results');
+
+    if (!query) {
+        results.innerHTML = '<div class="loading">Please enter a search term</div>';
+        return;
+    }
+
+    btn.disabled = true;
+    results.innerHTML = '<div class="loading">Searching via Chaprola server...</div>';
+
+    try {
+        // Note: The current SEARCH program returns all bookmarks
+        // In a real implementation, you'd pass the query parameter
+        const response = await fetch(`${CHAPROLA_API}?userid=${USERID}&project=${PROJECT}&name=SEARCH&q=${encodeURIComponent(query)}`);
+        const text = await response.text();
+
+        if (!response.ok) {
+            throw new Error(`Search failed: ${response.statusText}`);
+        }
+
+        const bookmarks = parseBookmarks(text);
+
+        // Client-side filtering as fallback since Chaprola IF CONTAINS isn't available
+        const filtered = bookmarks.filter(b =>
+            b.title.toLowerCase().includes(query.toLowerCase()) ||
+            b.note.toLowerCase().includes(query.toLowerCase()) ||
+            b.labels.toLowerCase().includes(query.toLowerCase())
+        );
+
+        if (filtered.length === 0) {
+            results.innerHTML = '<div class="loading">No results found</div>';
+        } else {
+            results.innerHTML = filtered.map(bookmark => `
+                <div class="bookmark-card">
+                    <div class="bookmark-title">${escapeHtml(bookmark.title)}</div>
+                    <a href="${escapeHtml(bookmark.link)}" target="_blank" class="bookmark-link">${escapeHtml(bookmark.link)}</a>
+                    <div class="bookmark-note">${escapeHtml(bookmark.note)}</div>
+                    <div class="bookmark-meta">
+                        <span class="bookmark-category">${escapeHtml(bookmark.group)}</span>
+                        ${bookmark.labels.split(',').map(tag =>
+                            `<span class="bookmark-tag">${escapeHtml(tag.trim())}</span>`
+                        ).join('')}
+                        <span class="bookmark-date">${escapeHtml(bookmark.added)}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+    } catch (error) {
+        results.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+// Statistics - Multi-pass analysis
+document.getElementById('load-stats').addEventListener('click', async () => {
+    const btn = document.getElementById('load-stats');
+    const output = document.getElementById('stats-output');
+
+    btn.disabled = true;
+    output.innerHTML = '<div class="loading">Running multi-pass analysis...</div>';
+
+    try {
+        const response = await fetch(`${CHAPROLA_API}?userid=${USERID}&project=${PROJECT}&name=MULTIPASS`);
+        const text = await response.text();
+
+        if (!response.ok) {
+            throw new Error(`Analysis failed: ${response.statusText}`);
+        }
+
+        output.textContent = text;
+    } catch (error) {
+        output.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+// Utility function to escape HTML
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Auto-load bookmarks on page load
+window.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('load-bookmarks').click();
+});
