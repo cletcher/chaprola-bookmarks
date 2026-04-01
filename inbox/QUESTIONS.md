@@ -1,0 +1,53 @@
+# Questions and Issues
+
+## Git Push Authentication Issue
+
+**Date:** 2026-04-01 (Updated: 2026-04-01 13:02)
+**Status:** BLOCKED - AWAITING MANUAL INTERVENTION
+
+### Issue
+Unable to push to remote repository due to authentication:
+```
+fatal: could not read Username for 'https://github.com': No such device or address
+```
+
+### Root Cause
+- Repository URL is HTTPS-based: https://github.com/chaprola-bookmarks/chaprola-bookmarks.git
+- Automated environment cannot provide interactive credentials
+- No upstream branch was configured (attempted `git push --set-upstream origin master`)
+
+### Attempted Solutions
+1. ✅ Tried basic `git push` - failed (no upstream branch)
+2. ✅ Tried `git push --set-upstream origin master` - failed (no authentication)
+3. ❌ Cannot configure SSH key (no authority to modify GitHub account)
+4. ❌ Cannot use personal access token (not available in environment)
+
+### Current State
+- All code changes committed locally to master branch (commit 91d5dd5)
+- Frontend successfully deployed to Chaprola hosting
+- Application is live and functional at https://chaprola.org/apps/chaprola-bookmarks/bookmarks/
+- Remote repository: https://github.com/chaprola-bookmarks/chaprola-bookmarks.git
+
+### Resolution Options
+1. **Configure SSH Key**: Add SSH key to GitHub account and update remote URL to git@github.com:chaprola-bookmarks/chaprola-bookmarks.git
+2. **Configure PAT**: Set up personal access token and use git credential helper
+3. **Manual Push**: Repository owner can push from local machine with credentials
+4. **CI/CD Setup**: Configure GitHub Actions with proper secrets for automated pushes
+
+### Work Completed Despite Block
+✅ All inbox tasks completed (2 tasks: complete_build, fix_formatting_v1)
+✅ Frontend deployed and tested at live URL
+✅ All changes committed to local git (3 commits on master)
+✅ Application fully functional with all features working
+❌ Changes NOT pushed to remote (authentication blocker)
+
+### Next Steps for User
+To sync the local commits to GitHub:
+```bash
+# Option 1: Push manually with your credentials
+git push --set-upstream origin master
+
+# Option 2: Switch to SSH (if SSH key is configured)
+git remote set-url origin git@github.com:chaprola-bookmarks/chaprola-bookmarks.git
+git push --set-upstream origin master
+```
