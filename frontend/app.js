@@ -53,6 +53,7 @@ function parseBookmarks(text) {
     for (const line of lines) {
         if (line.trim()) {
             // Parse fixed-width output: bid(8) title(100) link(100) note(100) labels(50) group(20) added(10)
+            // Total width: 388 characters per line
             const bid = line.substring(0, 8).trim();
             const title = line.substring(8, 108).trim();
             const link = line.substring(108, 208).trim();
@@ -62,7 +63,15 @@ function parseBookmarks(text) {
             const added = line.substring(378, 388).trim();
 
             if (bid) {
-                bookmarks.push({ bid, title, link, note, labels, group, added });
+                bookmarks.push({
+                    bid,
+                    title,
+                    link,
+                    note,
+                    labels: labels || '',
+                    group,
+                    added
+                });
             }
         }
     }
@@ -194,13 +203,88 @@ document.getElementById('load-stats').addEventListener('click', async () => {
             throw new Error(`Analysis failed: ${response.statusText}`);
         }
 
-        output.textContent = text;
+        output.innerHTML = formatStatsOutput(text);
     } catch (error) {
         output.innerHTML = `<div class="error">Error: ${error.message}</div>`;
     } finally {
         btn.disabled = false;
     }
 });
+
+// Format statistics output into HTML
+function formatStatsOutput(text) {
+    const lines = text.trim().split('\n');
+    let html = '<div class="stats-container">';
+
+    // Parse the statistics section
+    let inStats = false;
+    let inBookmarkList = false;
+    const stats = {};
+    const bookmarks = [];
+
+    for (const line of lines) {
+        const trimmed = line.trim();
+
+        if (trimmed === 'Bookmark Statistics') {
+            inStats = true;
+            continue;
+        }
+
+        if (trimmed === '===================' || trimmed === '') {
+            continue;
+        }
+
+        // Parse statistics lines
+        if (inStats && trimmed.includes(':')) {
+            const [label, value] = trimmed.split(':').map(s => s.trim());
+            if (label && value) {
+                stats[label] = value;
+
+                // After parsing all stats, switch to bookmark list mode
+                if (label === 'Tools') {
+                    inStats = false;
+                    inBookmarkList = true;
+                }
+            }
+        } else if (inBookmarkList && trimmed) {
+            // Parse bookmark list (title and group)
+            const title = line.substring(0, 100).trim();
+            const group = line.substring(100, 120).trim();
+            if (title) {
+                bookmarks.push({ title, group });
+            }
+        }
+    }
+
+    // Build HTML for statistics
+    html += '<h3>Summary Statistics</h3>';
+    html += '<table class="stats-table">';
+    html += '<thead><tr><th>Category</th><th>Count</th></tr></thead>';
+    html += '<tbody>';
+
+    for (const [label, value] of Object.entries(stats)) {
+        html += `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`;
+    }
+
+    html += '</tbody></table>';
+
+    // Build HTML for bookmark list
+    if (bookmarks.length > 0) {
+        html += '<h3>All Bookmarks by Category</h3>';
+        html += '<table class="stats-table">';
+        html += '<thead><tr><th>Title</th><th>Category</th></tr></thead>';
+        html += '<tbody>';
+
+        for (const bookmark of bookmarks) {
+            html += `<tr><td>${escapeHtml(bookmark.title)}</td><td>${escapeHtml(bookmark.group)}</td></tr>`;
+        }
+
+        html += '</tbody></table>';
+    }
+
+    html += '</div>';
+    return html;
+}
 
 // Utility function to escape HTML
 function escapeHtml(text) {

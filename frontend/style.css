@@ -196,9 +196,51 @@ select {
     background: #f8f9fa;
     padding: 20px;
     border-radius: 8px;
-    font-family: 'Courier New', monospace;
-    white-space: pre-wrap;
     line-height: 1.8;
+}
+
+.stats-container h3 {
+    color: #2c3e50;
+    margin: 20px 0 15px 0;
+    font-size: 1.3em;
+}
+
+.stats-container h3:first-child {
+    margin-top: 0;
+}
+
+.stats-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 30px;
+    background: white;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.stats-table thead {
+    background: #3498db;
+    color: white;
+}
+
+.stats-table th {
+    padding: 12px 15px;
+    text-align: left;
+    font-weight: 600;
+}
+
+.stats-table td {
+    padding: 12px 15px;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.stats-table tbody tr:hover {
+    background: #f8f9fa;
+}
+
+.stats-table tbody tr:last-child td {
+    border-bottom: none;
 }
 
 .loading {
