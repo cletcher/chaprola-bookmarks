@@ -1,0 +1,19 @@
+# Environment and config
+.env
+.mcp.json
+
+# Build logs
+build_*.log
+output_*.log
+*.log
+
+# Archives
+*.tar.gz
+*.zip
+
+# Node modules
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
