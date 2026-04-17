@@ -1,6 +1,6 @@
 // MULTIPASS — Bookmark statistics and full listing
-// Primary: bookmarks
-// Pass 1: Count bookmarks by category
+// Primary: BM
+// Pass 1: Count bookmarks by category (compares P.group directly)
 // Pass 2: List all bookmarks with title and group
 
 OPEN PRIMARY "BM"
@@ -16,45 +16,26 @@ LET rec = 1
 100 SEEK rec
     IF EOF GOTO 200 ;
     LET total = total + 1
-    MOVE P.group U.200 20
-    IF EQUAL "Development" U.200 11 LET devcount = devcount + 1 ;
-    IF EQUAL "Learning" U.200 8 LET learncount = learncount + 1 ;
-    IF EQUAL "Reference" U.200 9 LET refcount = refcount + 1 ;
-    IF EQUAL "Tools" U.200 5 LET toolcount = toolcount + 1 ;
+    IF EQUAL "Development" P.group 11 LET devcount = devcount + 1 ;
+    IF EQUAL "Learning" P.group 8 LET learncount = learncount + 1 ;
+    IF EQUAL "Reference" P.group 9 LET refcount = refcount + 1 ;
+    IF EQUAL "Tools" P.group 5 LET toolcount = toolcount + 1 ;
     LET rec = rec + 1
     GOTO 100
 
-// Print statistics
-200 MOVE "Bookmark Statistics" U.1 19
-    PRINT 0
-    MOVE "===================" U.1 19
-    PRINT 0
-    MOVE BLANKS U.1 40
-    PRINT 0
-    MOVE "Total Bookmarks: " U.1 17
-    PUT total INTO U.18 6 I 0
-    PRINT 0
-    MOVE "Development: " U.1 13
-    PUT devcount INTO U.14 6 I 0
-    PRINT 0
-    MOVE "Learning: " U.1 10
-    PUT learncount INTO U.11 6 I 0
-    PRINT 0
-    MOVE "Reference: " U.1 11
-    PUT refcount INTO U.12 6 I 0
-    PRINT 0
-    MOVE "Tools: " U.1 7
-    PUT toolcount INTO U.8 6 I 0
-    PRINT 0
-    MOVE BLANKS U.1 40
-    PRINT 0
+// Print statistics (PRINT concat — numbers auto-format)
+200 PRINT "Bookmark Statistics"
+    PRINT "==================="
+    PRINT "Total Bookmarks: " + total
+    PRINT "Development:     " + devcount
+    PRINT "Learning:        " + learncount
+    PRINT "Reference:       " + refcount
+    PRINT "Tools:           " + toolcount
 
-    // Pass 2: List all bookmarks
+    // Pass 2: List all bookmarks, pipe-delimited
     LET rec = 1
 300 SEEK rec
     IF EOF END ;
-    MOVE P.title U.title 100
-    MOVE P.group U.group 20
-    PRINT 0
+    PRINT P.title + " | " + P.group
     LET rec = rec + 1
     GOTO 300
