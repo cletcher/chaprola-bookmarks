@@ -1,9 +1,51 @@
 // Chaprola API configuration
-const CHAPROLA_API = 'https://api.chaprola.org/report';
+const CHAPROLA_API_BASE = 'https://api.chaprola.org';
+const CHAPROLA_REPORT = CHAPROLA_API_BASE + '/report';
 const USERID = 'chaprola-bookmarks';
 const PROJECT = 'bookmarks';
+const DEMO_USER_ID = 'demo-user';
 
 let allBookmarks = [];
+
+// Return the authenticated user's sub, or DEMO_USER_ID for the public
+// read-only preview. The login widget (top-right) drives this state.
+function currentUserId() {
+  var u = window.chaprolaAuth && window.chaprolaAuth.getUser();
+  return (u && u.sub) || DEMO_USER_ID;
+}
+
+function isLoggedIn() {
+  return !!(window.chaprolaAuth && window.chaprolaAuth.getUser());
+}
+
+// Run a published .CS program via /report, passing PARAM.user_id so the
+// program scopes to the caller's records. Works for both logged-out
+// (demo-user) and logged-in (token sub) states.
+async function runReport(name, extraParams) {
+  var params = Object.assign({
+    userid: USERID,
+    project: PROJECT,
+    name: name,
+    user_id: currentUserId()
+  }, extraParams || {});
+  var qs = new URLSearchParams(params).toString();
+  var response = await fetch(CHAPROLA_REPORT + '?' + qs);
+  if (!response.ok) {
+    throw new Error('Report ' + name + ' failed: ' + response.statusText);
+  }
+  return response.text();
+}
+
+// Re-fetch bookmarks whenever auth state changes.
+window.addEventListener('DOMContentLoaded', function () {
+  if (window.chaprolaAuth) {
+    window.chaprolaAuth.onAuthChange(function () {
+      // Reload the current view's data under the new identity.
+      var loadBtn = document.getElementById('load-bookmarks');
+      if (loadBtn) loadBtn.click();
+    });
+  }
+});
 
 // Tab switching
 document.querySelectorAll('.tab').forEach(tab => {
@@ -29,15 +71,15 @@ document.getElementById('load-bookmarks').addEventListener('click', async () => 
     list.innerHTML = '<div class="loading">Loading bookmarks...</div>';
 
     try {
-        const response = await fetch(`${CHAPROLA_API}?userid=${USERID}&project=${PROJECT}&name=SEARCH`);
-        const text = await response.text();
-
-        if (!response.ok) {
-            throw new Error(`Failed to load bookmarks: ${response.statusText}`);
-        }
-
+        const text = await runReport('SEARCH');
         allBookmarks = parseBookmarks(text);
-        displayBookmarks(allBookmarks);
+        if (allBookmarks.length === 0 && !isLoggedIn()) {
+            list.innerHTML = '<div class="loading">No public demo bookmarks yet. <strong>Log in</strong> (top-right) to see your own.</div>';
+        } else if (allBookmarks.length === 0) {
+            list.innerHTML = '<div class="loading">You have no bookmarks yet.</div>';
+        } else {
+            displayBookmarks(allBookmarks);
+        }
     } catch (error) {
         list.innerHTML = `<div class="error">Error: ${error.message}</div>`;
     } finally {
@@ -144,15 +186,10 @@ document.getElementById('search-btn').addEventListener('click', async () => {
     results.innerHTML = '<div class="loading">Searching via Chaprola server...</div>';
 
     try {
-        // Note: The current SEARCH program returns all bookmarks
-        // In a real implementation, you'd pass the query parameter
-        const response = await fetch(`${CHAPROLA_API}?userid=${USERID}&project=${PROJECT}&name=SEARCH&q=${encodeURIComponent(query)}`);
-        const text = await response.text();
-
-        if (!response.ok) {
-            throw new Error(`Search failed: ${response.statusText}`);
-        }
-
+        // SEARCH already scopes to the caller's user_id; the `q` param is
+        // currently a client-side filter. Server-side CONTAINS filtering
+        // is tracked as a follow-up in MULTIPASS/SEARCH rewrite.
+        const text = await runReport('SEARCH', { q: query });
         const bookmarks = parseBookmarks(text);
 
         // Client-side filtering as fallback since Chaprola IF CONTAINS isn't available
@@ -196,13 +233,7 @@ document.getElementById('load-stats').addEventListener('click', async () => {
     output.innerHTML = '<div class="loading">Running multi-pass analysis...</div>';
 
     try {
-        const response = await fetch(`${CHAPROLA_API}?userid=${USERID}&project=${PROJECT}&name=MULTIPASS`);
-        const text = await response.text();
-
-        if (!response.ok) {
-            throw new Error(`Analysis failed: ${response.statusText}`);
-        }
-
+        const text = await runReport('MULTIPASS');
         output.innerHTML = formatStatsOutput(text);
     } catch (error) {
         output.innerHTML = `<div class="error">Error: ${error.message}</div>`;
