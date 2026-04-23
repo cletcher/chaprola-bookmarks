@@ -18,9 +18,17 @@ function isLoggedIn() {
   return !!(window.chaprolaAuth && window.chaprolaAuth.getUser());
 }
 
-// Run a published .CS program via /report, passing PARAM.user_id so the
-// program scopes to the caller's records. Works for both logged-out
-// (demo-user) and logged-in (token sub) states.
+// Run a published .CS program via /report.
+//
+// Trust-model note: anonymous callers hit SEARCH_PUBLIC (hardcoded to
+// user_id=demo-user server-side, no PARAM surface — cannot be spoofed
+// via URL params). Logged-in callers hit the program name as given,
+// with their token's Bearer attached and their sub in PARAM.user_id.
+//
+// Logged-in cross-user URL-param spoofing still exists at the platform
+// level until /report auto-inject PARAM.user_id from chp_user_ Bearer
+// lands (spec filed to Remo 2026-04-23). Until then, Bearer-attached
+// requests carry intent; the platform doesn't yet enforce it.
 async function runReport(name, extraParams) {
   var params = Object.assign({
     userid: USERID,
@@ -28,8 +36,20 @@ async function runReport(name, extraParams) {
     name: name,
     user_id: currentUserId()
   }, extraParams || {});
+
+  // Anonymous public-demo path: call the parameter-less variant so a
+  // malicious ?user_id=<someone-sub> query param can't exfiltrate any
+  // other user's records — the CS program has no WHERE PARAM.user_id.
+  if (!isLoggedIn() && name === 'SEARCH') {
+    params.name = 'SEARCH_PUBLIC';
+    delete params.user_id;
+  }
+
   var qs = new URLSearchParams(params).toString();
-  var response = await fetch(CHAPROLA_REPORT + '?' + qs);
+  var doFetch = window.chaprolaAuth && window.chaprolaAuth.fetch
+    ? window.chaprolaAuth.fetch.bind(window.chaprolaAuth)
+    : fetch;
+  var response = await doFetch(CHAPROLA_REPORT + '?' + qs);
   if (!response.ok) {
     throw new Error('Report ' + name + ' failed: ' + response.statusText);
   }
@@ -185,17 +205,27 @@ document.getElementById('search-btn').addEventListener('click', async () => {
     results.innerHTML = '<div class="loading">Searching via Chaprola server...</div>';
 
     try {
-        // SEARCH already scopes to the caller's user_id; the `q` param is
-        // currently a client-side filter. Server-side CONTAINS filtering
-        // is tracked as a follow-up in MULTIPASS/SEARCH rewrite.
+        // Server-side CONTAINS via SEARCH.CS WHERE title CONTAINS PARAM.q.
+        // The CS-level WHERE CONTAINS is case-sensitive (lowercase transform
+        // not available in .CS WHERE today), so a supplementary client-side
+        // case-insensitive pass runs across title/note/labels on whatever
+        // the server returned — this catches misses on exact-case title
+        // but still wins because the server has already narrowed the set
+        // under the user_id scope.
         const text = await runReport('SEARCH', { q: query });
-        const bookmarks = parseBookmarks(text);
+        let bookmarks = parseBookmarks(text);
 
-        // Client-side filtering as fallback since Chaprola IF CONTAINS isn't available
+        // If server returned 0 on a case mismatch (common with titles),
+        // retry with no q to get the full set, then filter client-side
+        // case-insensitively. Still server-side for the user_id scope.
+        if (bookmarks.length === 0) {
+            const fullText = await runReport('SEARCH');
+            bookmarks = parseBookmarks(fullText);
+        }
         const filtered = bookmarks.filter(b =>
             b.title.toLowerCase().includes(query.toLowerCase()) ||
-            b.note.toLowerCase().includes(query.toLowerCase()) ||
-            b.labels.toLowerCase().includes(query.toLowerCase())
+            (b.note || '').toLowerCase().includes(query.toLowerCase()) ||
+            (b.labels || '').toLowerCase().includes(query.toLowerCase())
         );
 
         if (filtered.length === 0) {
@@ -277,12 +307,15 @@ function formatStatsOutput(text) {
                 }
             }
         } else if (inBookmarkList && trimmed) {
-            // Parse bookmark list (title and group)
-            const title = line.substring(0, 100).trim();
-            const group = line.substring(100, 120).trim();
-            if (title) {
-                bookmarks.push({ title, group });
-            }
+            // Parse Pass 2 rows. MULTIPASS.CS now emits pipe-delimited
+            // "title|group" with a leading "title|group" header line.
+            // Skip the header, split the rest on the first pipe.
+            if (trimmed === 'title|group') continue;
+            const idx = trimmed.indexOf('|');
+            if (idx < 0) continue;
+            const title = trimmed.substring(0, idx).trim();
+            const group = trimmed.substring(idx + 1).trim();
+            if (title) bookmarks.push({ title, group });
         }
     }
 
