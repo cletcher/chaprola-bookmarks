@@ -87,34 +87,33 @@ document.getElementById('load-bookmarks').addEventListener('click', async () => 
     }
 });
 
-// Parse Chaprola output into bookmark objects
+// Parse Chaprola /report output into bookmark objects.
+// Format: pipe-delimited with a leading header line of column names.
+// The last column (note) is greedy-absorbed so notes may contain
+// internal pipes without breaking the parse.
 function parseBookmarks(text) {
-    const lines = text.trim().split('\n');
+    const lines = text.trim().split('\n').filter(l => l.trim());
+    if (lines.length === 0) return [];
+    const columns = lines[0].split('|').map(c => c.trim().toLowerCase());
+    const lastIdx = columns.length - 1;
     const bookmarks = [];
 
-    for (const line of lines) {
-        if (line.trim()) {
-            // Parse fixed-width output: bid(8) title(100) link(100) note(100) labels(50) group(20) added(10)
-            // Total width: 388 characters per line
-            const bid = line.substring(0, 8).trim();
-            const title = line.substring(8, 108).trim();
-            const link = line.substring(108, 208).trim();
-            const note = line.substring(208, 308).trim();
-            const labels = line.substring(308, 358).trim();
-            const group = line.substring(358, 378).trim();
-            const added = line.substring(378, 388).trim();
-
-            if (bid) {
-                bookmarks.push({
-                    bid,
-                    title,
-                    link,
-                    note,
-                    labels: labels || '',
-                    group,
-                    added
-                });
-            }
+    for (let i = 1; i < lines.length; i++) {
+        const parts = lines[i].split('|');
+        const row = {};
+        columns.forEach((c, j) => {
+            row[c] = (j === lastIdx ? parts.slice(j).join('|') : (parts[j] || '')).trim();
+        });
+        if (row.bid) {
+            bookmarks.push({
+                bid: row.bid,
+                title: row.title,
+                link: row.link,
+                note: row.note,
+                labels: row.labels || '',
+                group: row.group,
+                added: row.added
+            });
         }
     }
 
