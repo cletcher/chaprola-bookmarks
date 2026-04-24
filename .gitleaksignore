@@ -1,0 +1,5 @@
+# Per-repo allowlist: site keys are origin-locked (allowed_origins +
+# allowed_endpoints) and safe to embed in frontend JavaScript by design.
+# These fingerprints whitelist a specific known-safe site key in
+# api/proxy.js. Adding a new site key requires a new entry here.
+frontend/api/proxy.js:chaprola-site-key:17

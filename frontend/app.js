@@ -20,15 +20,17 @@ function isLoggedIn() {
 
 // Run a published .CS program via /report.
 //
-// Trust-model note: anonymous callers hit SEARCH_PUBLIC (hardcoded to
-// user_id=demo-user server-side, no PARAM surface — cannot be spoofed
-// via URL params). Logged-in callers hit the program name as given,
-// with their token's Bearer attached and their sub in PARAM.user_id.
-//
-// Logged-in cross-user URL-param spoofing still exists at the platform
-// level until /report auto-inject PARAM.user_id from chp_user_ Bearer
-// lands (spec filed to Remo 2026-04-23). Until then, Bearer-attached
-// requests carry intent; the platform doesn't yet enforce it.
+// Trust-model note: anonymous callers route to a SEARCH_PUBLIC variant
+// hardcoded to user_id=demo-user server-side (no PARAM.user_id surface,
+// can't be spoofed via URL params). For anonymous search-with-q we use
+// SEARCH_PUBLIC_Q so the title CONTAINS PARAM.q runs server-side too
+// (B4 — Vogel caught the previous version ignoring q and letting the
+// frontend filter, which contradicted the "server-side contains search"
+// subtitle). Logged-in callers hit the program name as given with their
+// chp_user_ Bearer attached; the platform auto-injects PARAM.user_id
+// from the JWT sub for writable reports (variant-4 shipped 2026-04-23),
+// reads still trust the URL but the SEARCH program WHERE filters by
+// PARAM.user_id so cross-user reads return empty.
 async function runReport(name, extraParams) {
   var params = Object.assign({
     userid: USERID,
@@ -37,11 +39,12 @@ async function runReport(name, extraParams) {
     user_id: currentUserId()
   }, extraParams || {});
 
-  // Anonymous public-demo path: call the parameter-less variant so a
+  // Anonymous public-demo path: route SEARCH calls to a parameter-less
+  // (SEARCH_PUBLIC) or hardcoded-user_id (SEARCH_PUBLIC_Q) variant so a
   // malicious ?user_id=<someone-sub> query param can't exfiltrate any
-  // other user's records — the CS program has no WHERE PARAM.user_id.
+  // other user's records — neither program has WHERE PARAM.user_id.
   if (!isLoggedIn() && name === 'SEARCH') {
-    params.name = 'SEARCH_PUBLIC';
+    params.name = (params.q && params.q.trim()) ? 'SEARCH_PUBLIC_Q' : 'SEARCH_PUBLIC';
     delete params.user_id;
   }
 
@@ -56,11 +59,21 @@ async function runReport(name, extraParams) {
   return response.text();
 }
 
-// Re-fetch bookmarks whenever auth state changes.
+// Toggle Add Bookmark visibility based on auth state. Anonymous users
+// only see the demo seed (read-only), so the create UI is hidden.
+function refreshAddBookmarkButton() {
+  var btn = document.getElementById('add-bookmark');
+  if (!btn) return;
+  btn.hidden = !isLoggedIn();
+}
+
+// Re-fetch bookmarks + refresh Add-button visibility on every auth
+// state change so the UI stays in sync after login/logout.
 window.addEventListener('DOMContentLoaded', function () {
+  refreshAddBookmarkButton();
   if (window.chaprolaAuth) {
     window.chaprolaAuth.onAuthChange(function () {
-      // Reload the current view's data under the new identity.
+      refreshAddBookmarkButton();
       var loadBtn = document.getElementById('load-bookmarks');
       if (loadBtn) loadBtn.click();
     });
@@ -96,7 +109,7 @@ document.getElementById('load-bookmarks').addEventListener('click', async () => 
         if (allBookmarks.length === 0 && !isLoggedIn()) {
             list.innerHTML = '<div class="loading">No public demo bookmarks yet. <strong>Log in</strong> (top-right) to see your own.</div>';
         } else if (allBookmarks.length === 0) {
-            list.innerHTML = '<div class="loading">You have no bookmarks yet.</div>';
+            list.innerHTML = '<div class="loading">You have no bookmarks yet. Click <strong>+ Add Bookmark</strong> above to create one.</div>';
         } else {
             displayBookmarks(allBookmarks);
         }
@@ -149,8 +162,14 @@ function displayBookmarks(bookmarks) {
         return;
     }
 
+    // Per-card delete is offered to the owner only. The DELETEBOOKMARK
+    // CS program enforces WHERE bid AND user_id matching the JWT sub,
+    // so even if the data-attribute were tampered with the server
+    // refuses to touch a record the caller doesn't own.
+    const showDelete = isLoggedIn();
+
     list.innerHTML = bookmarks.map(bookmark => `
-        <div class="bookmark-card">
+        <div class="bookmark-card" data-bid="${escapeHtml(bookmark.bid)}">
             <div class="bookmark-title">${escapeHtml(bookmark.title)}</div>
             <a href="${escapeHtml(bookmark.link)}" target="_blank" class="bookmark-link">${escapeHtml(bookmark.link)}</a>
             <div class="bookmark-note">${escapeHtml(bookmark.note)}</div>
@@ -161,8 +180,32 @@ function displayBookmarks(bookmarks) {
                 ).join('')}
                 <span class="bookmark-date">${escapeHtml(bookmark.added)}</span>
             </div>
+            ${showDelete ? `
+            <div class="bookmark-card-actions">
+                <button type="button" class="btn-danger btn-small" data-action="delete" data-bid="${escapeHtml(bookmark.bid)}">Delete</button>
+            </div>` : ''}
         </div>
     `).join('');
+
+    if (showDelete) {
+        list.querySelectorAll('button[data-action="delete"]').forEach(function (btn) {
+            btn.addEventListener('click', function () { handleDelete(btn.dataset.bid); });
+        });
+    }
+}
+
+async function handleDelete(bid) {
+    if (!bid) return;
+    if (!confirm('Delete this bookmark? This cannot be undone.')) return;
+    try {
+        await window.ChaprolaProxy.deleteBookmark(bid);
+        // Drop the card from local state and re-render so we don't
+        // round-trip /report just for a single removal.
+        allBookmarks = allBookmarks.filter(function (b) { return b.bid !== bid; });
+        filterBookmarks();
+    } catch (err) {
+        alert('Failed to delete bookmark: ' + (err && err.message || err));
+    }
 }
 
 // Client-side filtering
@@ -359,4 +402,56 @@ function escapeHtml(text) {
 // Auto-load bookmarks on page load
 window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('load-bookmarks').click();
+    wireAddBookmarkDialog();
 });
+
+// Wire the Add Bookmark button + modal form. The button is hidden for
+// anonymous callers (refreshAddBookmarkButton handles visibility).
+// Edit-in-place is intentionally not shipped this round — it requires
+// either a CS WRITE-PRIMARY pattern (the in-CS-program update primitive
+// is via /run-each, which won't accept user Bearer auth) or platform
+// variant-3 trust-model fix on /update-record. Flagged to Tawni for
+// next-round routing to Remo. Delete is fine via DELETEBOOKMARK.CS
+// because DELETE PRIMARY is in-program-callable today.
+function wireAddBookmarkDialog() {
+    const dialog = document.getElementById('bookmark-dialog');
+    const form = document.getElementById('bookmark-form');
+    const addBtn = document.getElementById('add-bookmark');
+    const cancelBtn = document.getElementById('bm-cancel');
+    const submitBtn = document.getElementById('bm-submit');
+    const errorBox = document.getElementById('bm-error');
+    if (!dialog || !form || !addBtn) return;
+
+    addBtn.addEventListener('click', function () {
+        if (!isLoggedIn()) return;
+        form.reset();
+        errorBox.textContent = '';
+        dialog.showModal();
+    });
+
+    cancelBtn.addEventListener('click', function () { dialog.close(); });
+
+    form.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        errorBox.textContent = '';
+        submitBtn.disabled = true;
+        try {
+            await window.ChaprolaProxy.createBookmark({
+                title: document.getElementById('bm-title').value,
+                link: document.getElementById('bm-link').value,
+                note: document.getElementById('bm-note').value,
+                labels: document.getElementById('bm-labels').value,
+                group: document.getElementById('bm-group').value,
+                userId: currentUserId()
+            });
+            dialog.close();
+            // Reload from server so the new card renders with the
+            // canonical bid + added date the platform stamped.
+            document.getElementById('load-bookmarks').click();
+        } catch (err) {
+            errorBox.textContent = (err && err.message) || String(err);
+        } finally {
+            submitBtn.disabled = false;
+        }
+    });
+}

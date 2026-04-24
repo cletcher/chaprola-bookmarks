@@ -4,9 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chaprola Bookmarks</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20260424-r3">
     <!-- chp-auth-widget: chaprola-auth.js -->
     <script src="https://chaprola.org/chaprola-auth.js"></script>
+    <script src="api/proxy.js?v=20260424-r3"></script>
 </head>
 <body>
     <!-- BEGIN chp-auth-widget -->
@@ -176,10 +177,24 @@
       if (mode === 'signup') {
         var dn = nameIn.value.trim();
         if (dn) body.display_name = dn;
+        // Signup returns 201 with email-verification pending — the
+        // server does NOT mint a session token until the user clicks
+        // the link. If chaprolaAuth.signup returned an access_token
+        // the user is already logged in (future behavior), otherwise
+        // we keep the dialog open with a verification-pending panel
+        // instead of silently closing into a logged-out state
+        // (Vogel B3, 2026-04-23).
+        var signupEmail = emailIn.value.trim();
         await window.chaprolaAuth.signup(body);
-      } else {
-        await window.chaprolaAuth.login(body);
+        if (window.chaprolaAuth.getUser && window.chaprolaAuth.getUser()) {
+          dialog.close();
+          render();
+          return;
+        }
+        showVerificationPanel(signupEmail);
+        return;
       }
+      await window.chaprolaAuth.login(body);
       await window.chaprolaAuth.me();
       dialog.close();
       render();
@@ -189,6 +204,51 @@
       submit.disabled = false;
     }
   });
+
+  function showVerificationPanel(email) {
+    // Replace the form body with a static "check your inbox" panel.
+    // The user dismisses by clicking Close; clicking Log in switches
+    // back to the regular login form.
+    form.innerHTML =
+      '<h2>Check your inbox</h2>' +
+      '<p style="margin: 0.5rem 0 0.75rem 0; color: #94a3b8;">' +
+        'We sent a verification link to <strong>' + escapeAuthHtml(email) + '</strong>. ' +
+        'Click the link to activate your account, then log in.' +
+      '</p>' +
+      '<div class="chp-auth-actions">' +
+        '<button type="button" id="chp-auth-resume-login" class="chp-auth-btn">Log in</button>' +
+        '<button type="button" id="chp-auth-close-verify" class="chp-auth-btn chp-auth-btn--primary">Close</button>' +
+      '</div>';
+    document.getElementById('chp-auth-close-verify').addEventListener('click', function () {
+      dialog.close();
+      restoreForm();
+      render();
+    });
+    document.getElementById('chp-auth-resume-login').addEventListener('click', function () {
+      restoreForm();
+      openDialog('login');
+    });
+  }
+
+  // Snapshot the original form HTML once so the verification panel
+  // can swap it out and back in without re-fetching from the DOM.
+  var originalFormHtml = form.innerHTML;
+  function restoreForm() {
+    form.innerHTML = originalFormHtml;
+    // Re-grab elements after innerHTML reset, then rebind submit.
+    title = document.getElementById('chp-auth-title');
+    submit = document.getElementById('chp-auth-submit');
+    emailIn = document.getElementById('chp-auth-email');
+    passIn = document.getElementById('chp-auth-password');
+    nameLabel = document.getElementById('chp-auth-displayname-label');
+    nameIn = document.getElementById('chp-auth-displayname');
+    errorBox = document.getElementById('chp-auth-error');
+  }
+  function escapeAuthHtml(text) {
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
 
   loginBtn.addEventListener('click', function () { openDialog('login'); });
   signupBtn.addEventListener('click', function () { openDialog('signup'); });
@@ -233,9 +293,34 @@
                         <option value="Tools">Tools</option>
                     </select>
                     <button id="load-bookmarks" class="btn-primary">Load Bookmarks</button>
+                    <button id="add-bookmark" class="btn-primary" hidden>+ Add Bookmark</button>
                 </div>
                 <div id="bookmarks-list" class="bookmarks-grid"></div>
             </div>
+
+            <!-- Add Bookmark dialog (logged-in only; visibility driven by auth state) -->
+            <dialog id="bookmark-dialog" class="bookmark-dialog">
+              <form id="bookmark-form" method="dialog">
+                <h2>Add Bookmark</h2>
+                <label><span>Title</span><input id="bm-title" type="text" required maxlength="100"></label>
+                <label><span>Link</span><input id="bm-link" type="url" required maxlength="100" placeholder="https://example.com"></label>
+                <label><span>Note</span><input id="bm-note" type="text" maxlength="100"></label>
+                <label><span>Labels (comma-separated)</span><input id="bm-labels" type="text" maxlength="50"></label>
+                <label><span>Category</span>
+                  <select id="bm-group">
+                    <option value="Development">Development</option>
+                    <option value="Learning">Learning</option>
+                    <option value="Reference">Reference</option>
+                    <option value="Tools">Tools</option>
+                  </select>
+                </label>
+                <div id="bm-error" class="bm-error" role="alert"></div>
+                <div class="bm-actions">
+                  <button type="button" id="bm-cancel" class="btn-secondary">Cancel</button>
+                  <button type="submit" id="bm-submit" class="btn-primary">Save</button>
+                </div>
+              </form>
+            </dialog>
 
             <!-- Search View -->
             <div id="search-view" class="view">
@@ -262,6 +347,6 @@
         </footer>
     </div>
 
-    <script src="app.js?v=20260423-r2"></script>
+    <script src="app.js?v=20260424-r3"></script>
 </body>
 </html>
